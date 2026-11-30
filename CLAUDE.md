@@ -77,6 +77,8 @@ Même principe que les decks : la charte (`tokens.json#excel`) fixe toute la for
 - une seule taille de police (`excel.size`), aucune cellule fusionnée (surtitres en `centerContinuous`), recalcul à l'ouverture ;
 - les types de lignes sont ceux de la charte (`excel.rows`) : un nouveau type est une entrée de charte, pas du code.
 
+- `lib/datapack.py` ne lit de la charte que `name` et `tokens` et n'importe pas python-pptx : `slide-craft datapack --skill --charte=<nom>` l'empaquette avec la charte en skill autonome (`datapack-<nom>.zip`, `lib/datapack_skill.py`) pour l'app Claude, qui la fait tourner dans son bac à sable avec openpyxl seul.
+
 Tests : `uv run pytest tests/` (CI GitHub), données inventées uniquement.
 
 ## Guides
