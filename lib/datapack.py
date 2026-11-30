@@ -22,9 +22,13 @@ Usage :
 """
 from __future__ import annotations
 
+import argparse
+import json
 import re
+import sys
 from dataclasses import dataclass, field
-from typing import Any
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from openpyxl import Workbook
 from openpyxl.formatting.rule import CellIsRule
@@ -32,7 +36,8 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import column_index_from_string, get_column_letter
 from openpyxl.workbook.properties import CalcProperties
 
-from .charte import Charte
+if TYPE_CHECKING:   # seuls `name` et `tokens` servent : le moteur tourne sans python-pptx (skill autonome)
+    from .charte import Charte
 
 LAYOUT_KINDS = {"spacer", "dots", "footnote", "text"}   # lignes sans valeurs
 COLUMN_KINDS = {"value", "var", "gap", "note"}
@@ -68,11 +73,11 @@ class _Style:
     def hex(self, key: str | None) -> str | None:
         if key is None:
             return None
-        return self.charte.color_hex(key).lstrip("#").upper()
+        return self.charte.tokens["colors"][key]["value"].lstrip("#").upper()
 
     @property
     def font(self) -> str:
-        return self.cfg.get("font") or self.charte.font_primary
+        return self.cfg.get("font") or self.charte.tokens["fonts"]["primary"]["family"]
 
     @property
     def size(self) -> float:
@@ -443,3 +448,30 @@ def describe(charte: Charte) -> dict[str, Any]:
         "sources": cfg.get("sources", []),
         "functions": cfg.get("functions", []),
     }
+
+
+def cli(argv: list[str], charte: Charte, prog: str) -> int:
+    """Ligne de commande commune : `slide-craft datapack` et la skill autonome."""
+    p = argparse.ArgumentParser(prog=prog)
+    p.add_argument("spec", nargs="?")
+    p.add_argument("-o", "--out")
+    p.add_argument("--check", action="store_true", help="vérifie la spec sans rendre")
+    p.add_argument("--describe", action="store_true", help="ce que la charte permet")
+    a = p.parse_args(argv)
+    if a.describe:
+        print(json.dumps(describe(charte), ensure_ascii=False, indent=2))
+        return 0
+    if not a.spec:
+        p.error("spec JSON manquante")
+    spec = json.loads(Path(a.spec).read_text(encoding="utf-8"))
+    errors = validate(spec, charte)
+    if errors:
+        print("\n".join(f"✗ {e}" for e in errors), file=sys.stderr)
+        return 1
+    if a.check:
+        print("✓ conforme")
+        return 0
+    out = Path(a.out) if a.out else Path(a.spec).with_suffix(".xlsx")
+    render(spec, charte).save(out)
+    print(out)
+    return 0

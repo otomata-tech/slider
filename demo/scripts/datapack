@@ -5,6 +5,7 @@ Usage :
     slide-craft datapack <spec.json> --charte=<nom> [-o sortie.xlsx]   rend le classeur
     slide-craft datapack <spec.json> --charte=<nom> --check            vérifie sans rendre
     slide-craft datapack --describe --charte=<nom>                      ce que la charte permet
+    slide-craft datapack --skill --charte=<nom> [-o skill.zip]          skill autonome pour l'app Claude
 
 Sortie par défaut : à côté de la spec, même nom en .xlsx. Code retour 1 si la spec
 est invalide, avec une erreur localisée par ligne.
@@ -12,40 +13,22 @@ est invalide, avec une erreur localisée par ligne.
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from pathlib import Path
 
-from _common import fail
+import _common  # noqa: F401  (sys.path vers le moteur)
 from lib.charte import Charte
-from lib.datapack import DatapackError, describe, render, validate
+from lib.datapack import cli
+from lib.datapack_skill import build_skill
 
-p = argparse.ArgumentParser(prog="slide-craft datapack")
-p.add_argument("spec", nargs="?")
+p = argparse.ArgumentParser(prog="slide-craft datapack", add_help=False)
 p.add_argument("--charte", required=True)
+p.add_argument("--skill", action="store_true")
 p.add_argument("-o", "--out")
-p.add_argument("--check", action="store_true")
-p.add_argument("--describe", action="store_true")
-a = p.parse_args()
+a, rest = p.parse_known_args()
 
 charte = Charte.load(a.charte)
-if a.describe:
-    print(json.dumps(describe(charte), ensure_ascii=False, indent=2))
+if a.skill:
+    print(build_skill(charte, Path(a.out or f"datapack-{charte.name}.zip")))
     sys.exit(0)
-if not a.spec:
-    fail("spec JSON manquante")
-spec = json.loads(Path(a.spec).read_text(encoding="utf-8"))
-if a.check:
-    errors = validate(spec, charte)
-    if errors:
-        print("\n".join(f"✗ {e}" for e in errors), file=sys.stderr)
-        sys.exit(1)
-    print("✓ conforme")
-    sys.exit(0)
-out = Path(a.out) if a.out else Path(a.spec).with_suffix(".xlsx")
-try:
-    render(spec, charte).save(out)
-except DatapackError as e:
-    print("\n".join(f"✗ {x}" for x in e.errors), file=sys.stderr)
-    sys.exit(1)
-print(out)
+sys.exit(cli(rest + (["-o", a.out] if a.out else []), charte, "slide-craft datapack"))

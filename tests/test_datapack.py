@@ -3,6 +3,8 @@ import copy
 import hashlib
 import io
 import json
+import subprocess
+import sys
 import zipfile
 
 import pytest
@@ -10,6 +12,7 @@ from openpyxl import load_workbook
 
 from lib.charte import Charte
 from lib.datapack import DatapackError, describe, render, validate
+from lib.datapack_skill import build_skill
 
 
 @pytest.fixture
@@ -110,3 +113,28 @@ def test_describe(charte):
     assert "band" in d["row_kinds"] and "spacer" in d["row_kinds"]
     assert d["functions"] == ["SUM", "IF", "IFERROR"]
     json.dumps(d)
+
+
+def test_skill_autonome(charte, tmp_path):
+    """Le zip tourne seul : ni slider ni python-pptx, la charte embarquée suffit."""
+    z1, z2 = build_skill(charte, tmp_path / "a.zip"), build_skill(charte, tmp_path / "b.zip")
+    assert z1.read_bytes() == z2.read_bytes()                     # reproductible
+    with zipfile.ZipFile(z1) as z:
+        noms = z.namelist()
+        skill = z.read("datapack-blank/SKILL.md").decode()
+        z.extractall(tmp_path / "x")
+    assert "datapack-blank/charte/tokens.json" in noms and "datapack-blank/moteur/datapack.py" in noms
+    assert skill.startswith("---\nname: datapack-blank\n") and "slide-craft" not in skill
+    racine = tmp_path / "x" / "datapack-blank"
+    spec = tmp_path / "spec.json"
+    spec.write_text(json.dumps(_spec()), encoding="utf-8")
+    lance = lambda *a: subprocess.run([sys.executable, "-I", str(racine / "datapack.py"), *a],
+                                      cwd=tmp_path, capture_output=True, text=True)
+    r = lance(str(spec), "-o", str(tmp_path / "dp.xlsx"))
+    assert r.returncode == 0, r.stderr
+    assert load_workbook(tmp_path / "dp.xlsx")["P&L"]["E11"].value == "=E7+E9"
+    mauvais = _spec()
+    mauvais["sheets"][0]["rows"][0]["source"] = "Ailleurs"
+    spec.write_text(json.dumps(mauvais), encoding="utf-8")
+    r = lance(str(spec), "--check")
+    assert r.returncode == 1 and "hors liste" in r.stderr

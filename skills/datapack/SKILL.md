@@ -7,6 +7,7 @@ description: Produire un datapack Excel (.xlsx) à la charte d'un client — tab
 
 Tu décris le contenu en JSON, le moteur fait **toute** la forme : police, couleurs, bordures, formats de nombre, formules de variation, colonne Source, contrôles. Tu n'écris jamais de mise en forme toi-même (ni openpyxl, ni style de cellule) : si la charte ne permet pas un rendu, dis-le plutôt que de le bricoler.
 
+<!-- cli -->
 Le CLI s'appelle **par chemin absolu, redéfini à chaque appel** :
 
 ```bash
@@ -15,11 +16,12 @@ SC="${CLAUDE_PLUGIN_ROOT:-.}/demo/bin/slide-craft"
 "$SC" datapack spec.json --charte=<charte> --check
 "$SC" datapack spec.json --charte=<charte> -o datapack.xlsx
 ```
+<!-- /cli -->
 
 ## La boucle
 
 1. `--describe` : lis ce que la charte autorise. Les **sources** et les **fonctions Excel** sont des listes fermées.
-2. Écris `spec.json` (modèle : `exemples/compte-de-resultat.json`).
+2. Écris `spec.json` (modèles : dossier `exemples/` de la skill).
 3. `--check` jusqu'à `✓ conforme` : chaque erreur dit l'onglet, la ligne et quoi corriger.
 4. Rends le `.xlsx`. Excel recalcule les formules à l'ouverture.
 
